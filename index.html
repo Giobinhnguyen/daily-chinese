@@ -172,7 +172,7 @@ const addDays=(k,n)=>{const[y,m,d]=k.split('-').map(Number);return dk(new Date(y
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 const standalone=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
 
-const fresh=()=>({v:2,prog:{},custom:[],days:{},set:{w:{n:5,r:10},r:{n:2,r:4},g:{n:1,r:3},front:'zh',levels:[1,2,3,4]},streak:{last:'',n:0},upd:0});
+const fresh=()=>({v:2,prog:{},custom:[],days:{},set:{w:{n:5,r:10},r:{n:2,r:4},g:{n:1,r:3},front:'zh',levels:[1,2,3,4],rate:.85,voice:''},streak:{last:'',n:0},upd:0});
 function norm(s){
   const f=fresh();if(!s||typeof s!=='object')return f;
   if(s.v===1)s={v:2,prog:s.prog,custom:s.custom,days:{w:s.day||null},set:{w:{n:s.set?.nNew??5,r:s.set?.nRev??10},front:s.set?.front},streak:s.streak,upd:s.upd};
@@ -237,11 +237,40 @@ function doUndo(){if(!undo)return;if(undo.prev)S.prog[undo.id]=undo.prev;else de
 
 const SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
 const spk=(t,lab)=>`<button class="spk" data-act="say" data-t="${esc(t)}" aria-label="${lab||'Nghe phát âm'}">${SPK}</button>`;
+const TTS=window.speechSynthesis||null;let VOICES=[],curU=null;
+const isZh=v=>/^(zh|cmn)/i.test((v.lang||'').replace('_','-'))||/chinese|mandarin|普通话|中文|國語|国语/i.test(v.name||'');
+function loadVoices(){try{VOICES=(TTS&&TTS.getVoices())||[]}catch(e){VOICES=[]}if(route==='cai-dat'&&ready&&!$('#ov'))renderVoicesOnly()}
+if(TTS){loadVoices();try{TTS.addEventListener('voiceschanged',loadVoices)}catch(e){TTS.onvoiceschanged=loadVoices}}
+function zhVoices(){return VOICES.filter(isZh).sort((a,b)=>{const sc=v=>(/zh[-_]CN/i.test(v.lang)?0:/cmn/i.test(v.lang)?1:/zh[-_](SG|Hans)/i.test(v.lang)?2:/zh[-_]TW/i.test(v.lang)?3:4)+(v.localService?0:.5);return sc(a)-sc(b)})}
+function pickVoice(){const zs=zhVoices();if(!zs.length)return null;const want=zs.find(v=>v.voiceURI===S.set.voice);if(want)return want;if(navigator.onLine===false)return zs.find(v=>v.localService)||zs[0];return zs[0]}
 function speak(text){
-  try{const s=window.speechSynthesis;if(!s||!window.SpeechSynthesisUtterance)return toast('Thiết bị này chưa hỗ trợ đọc to');
-    s.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='zh-CN';u.rate=.85;
-    const vs=s.getVoices();const v=vs.find(v=>/zh[-_]CN/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang)||/cmn/i.test(v.lang));if(v)u.voice=v;s.speak(u)}catch(e){toast('Không phát được âm thanh')}
+  if(!TTS||!window.SpeechSynthesisUtterance)return toast('Trình duyệt này không hỗ trợ đọc to — xem Cài đặt › Giọng đọc');
+  const go=()=>{
+    try{
+      const u=new SpeechSynthesisUtterance(text);let started=false;
+      u.lang='zh-CN';u.rate=S.set.rate||.85;u.volume=1;u.pitch=1;
+      const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
+      u.onstart=()=>{started=true};
+      u.onerror=e=>{const er=e&&e.error;if(er==='interrupted'||er==='canceled')return;toast(er==='not-allowed'?'Chạm lại nút loa để nghe':'Không đọc được ('+(er||'lỗi')+') — xem Cài đặt › Giọng đọc')};
+      curU=u;TTS.speak(u);try{if(TTS.paused)TTS.resume()}catch(_){}
+      setTimeout(()=>{if(!started&&!TTS.speaking&&curU===u){toast(zhVoices().length?'Không nghe thấy? Kiểm tra âm lượng / nút gạt im lặng — xem Cài đặt › Giọng đọc':'Máy chưa có giọng tiếng Trung — xem Cài đặt › Giọng đọc')}},2500);
+    }catch(e){toast('Không phát được âm thanh')}
+  };
+  try{if(TTS.speaking||TTS.pending){TTS.cancel();setTimeout(go,120)}else go()}catch(e){go()}
 }
+function voicePanel(){
+  const zs=zhVoices();
+  const st=!TTS?'<p>Trình duyệt này không hỗ trợ đọc to. Hãy mở bằng Safari (iPhone) hoặc Chrome (Android).</p>'
+    :zs.length?`<p class="ok">✓ Tìm thấy ${zs.length} giọng tiếng Trung.</p>`
+    :'<p>Chưa thấy giọng tiếng Trung trên máy. Cài thêm theo hướng dẫn dưới rồi mở lại app.</p>';
+  return `<h3>Giọng đọc</h3>${st}
+  ${zs.length>1?`<label for="vsel">Chọn giọng</label><select class="inp" id="vsel">${zs.map(v=>`<option value="${esc(v.voiceURI)}" ${pickVoice()===v?'selected':''}>${esc(v.name)} (${esc(v.lang)})${v.localService?'':' · cần mạng'}</option>`).join('')}</select>`:''}
+  <label>Tốc độ</label><div class="seg">${[[.7,'Chậm'],[.85,'Vừa'],[1,'Bình thường']].map(([r,l])=>`<button data-act="rate" data-v="${r}" class="${(S.set.rate||.85)===r?'on':''}">${l}</button>`).join('')}</div>
+  <div class="tools"><button class="btn red" data-act="say" data-t="你好，我们一起学习汉语吧。">Nghe thử</button></div>
+  <ol style="margin-top:10px"><li><b>iPhone:</b> gạt nút im lặng bên hông sang bật tiếng và tăng âm lượng. Nếu vẫn im: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Trung → tải một giọng (vd. Tingting / Lilian).</li>
+  <li><b>Android:</b> tăng âm lượng <i>phương tiện</i>. Nếu vẫn im: Cài đặt → Quản lý chung / Hệ thống → Ngôn ngữ → Đầu ra văn bản thành giọng nói → Dịch vụ của Google → Cài đặt dữ liệu giọng nói → tải <b>Tiếng Trung (Quan thoại)</b> để đọc được cả khi offline.</li></ol>`;
+}
+function renderVoicesOnly(){const p=$('#vpanel');if(p)p.innerHTML=voicePanel()}
 const markEx=(ex,h)=>h?esc(ex).split(esc(h)).join('<mark>'+esc(h)+'</mark>'):esc(ex);
 const SEAL='<div class="seal" aria-label="Đã thuộc">熟</div>';
 function wordBack(w,known){
@@ -355,6 +384,7 @@ function viewSettings(){
   <button class="link" data-act="replan">Áp dụng ngay cho hôm nay</button></div>
   <div class="panel"><h3>Cấp HSK cho từ mới</h3><p>Từ mới được lấy lần lượt từ cấp thấp đến cao trong các cấp bạn chọn.</p>
   <div class="seg four">${[1,2,3,4].map(l=>`<button data-act="lvl" data-l="${l}" class="${S.set.levels.includes(l)?'on':''}" aria-pressed="${S.set.levels.includes(l)}">HSK ${l}</button>`).join('')}</div></div>
+  <div class="panel" id="vpanel">${voicePanel()}</div>
   <div class="panel"><h3>Mặt trước thẻ từ vựng</h3>
   <div class="seg">${[['zh','汉字'],['vi','Tiếng Việt'],['en','English']].map(([k,l])=>`<button data-act="front" data-v="${k}" class="${S.set.front===k?'on':''}">${l}</button>`).join('')}</div></div>
   <div class="panel"><h3>Cài lên điện thoại &amp; học offline</h3>${offline}
@@ -445,6 +475,7 @@ document.addEventListener('click',e=>{
   else if(a==='lvl'){const l=Number(el.dataset.l),L=S.set.levels;if(L.includes(l)){if(L.length>1)S.set.levels=L.filter(x=>x!==l);else toast('Cần chọn ít nhất một cấp')}else S.set.levels=[...L,l].sort();save();render()}
   else if(a==='replan'){['w','r','g'].forEach(d=>{const keep=S.days[d];S.days[d]=null;const p=plan(d);if(keep&&keep.date===today()){p.queue=p.queue.filter(id=>!keep.done.includes(id))}});flipped=false;save();toast('Đã tạo lại bài hôm nay')}
   else if(a==='front'){S.set.front=el.dataset.v;save();render()}
+  else if(a==='rate'){S.set.rate=Number(el.dataset.v);save();renderVoicesOnly();speak('你好，我们一起学习汉语吧。')}
   else if(a==='ai')aiFill();
   else if(a==='bulk'){const rows=($('#bulk').value||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split('|'),o={};F.forEach((k,i)=>o[k]=(p[i]||'').trim());return o});if(addWords(rows))$('#bulk').value=''}
   else if(a==='export'){const t=JSON.stringify(S);const done=()=>toast('Đã sao chép — dán vào Ghi chú để cất');try{navigator.clipboard.writeText(t).then(done,()=>{$('#imp').value=t;toast('Hãy tự chọn và sao chép ô bên dưới')})}catch(_){$('#imp').value=t}}
@@ -452,6 +483,7 @@ document.addEventListener('click',e=>{
   else if(a==='import'){try{const o=JSON.parse($('#imp').value);const n=norm(o);if(!o||(o.v!==1&&o.v!==2))throw 0;S=n;reindex();save();toast('Đã khôi phục');render()}catch(_){toast('Bản sao lưu không hợp lệ')}}
   else if(a==='wipe'){if(el.dataset.armed){const c=S.custom;S=fresh();S.custom=c;reindex();save();render();toast('Đã xóa tiến độ (giữ lại từ bạn thêm)')}else{el.dataset.armed='1';el.textContent='Bấm lần nữa để xác nhận';el.classList.add('red')}}
 });
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='vsel'){S.set.voice=e.target.value;save();speak('你好，我们一起学习汉语吧。')}});
 document.addEventListener('keydown',e=>{if(route!=='hoc'||$('#ov')||/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key===' '){e.preventDefault();flipped=!flipped;render()}else if(flipped&&e.key==='1')answer('again');else if(flipped&&e.key==='2')answer('good');else if(flipped&&e.key==='3')answer('known');else if(e.key==='Escape')closeModal()});
 function onHash(){const h=location.hash.slice(1);route=['hoc','kho','them','cai-dat'].includes(h)?h:'hoc';closeModal();render();try{window.scrollTo(0,0)}catch(_){}}
 window.addEventListener('hashchange',onHash);
@@ -468,6 +500,8 @@ async function loadData(){
 loadData();
 
 if('serviceWorker' in navigator&&!inFrame&&location.protocol==='https:'){
+  const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadCtrl&&!reloaded){reloaded=true;location.reload()}});
   navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{swReady=true;if(route==='cai-dat')render()}).catch(()=>{});
 }
 (async()=>{
