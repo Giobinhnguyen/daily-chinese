@@ -1,5 +1,5 @@
 // Daily Chinese – service worker: keeps the whole app usable offline.
-const VERSION = 'dc-v2';
+const VERSION = 'dc-v3';
 const CORE = ['./', './index.html', './words.json', './radicals.json', './grammar.json', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
 const FONT_CACHE = 'dc-fonts';

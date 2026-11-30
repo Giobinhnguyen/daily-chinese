@@ -81,7 +81,8 @@ h1{font-size:26px;line-height:1.1;margin:0;font-weight:700}
 .chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:10px}
 .chars button{border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:8px 4px;min-height:44px;text-align:center}
 .chars .zh{display:block;font-size:30px;line-height:1.1;font-weight:700}
-.chars small{font-size:12px;color:var(--mute)}
+.chars .cp{display:block;font-size:14px;color:var(--red);font-weight:600;line-height:1.3}
+.chars small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
 .tools{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .btn{min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:600;font-size:15px;text-decoration:none;display:inline-grid;place-items:center}
 .btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -283,7 +284,7 @@ function wordBack(w,known){
   <div class="zh">${markEx(w.ex,w.h)}</div>${w.exp?`<div class="p">${esc(w.exp)}</div>`:''}<div class="t">${esc(w.exv)}</div>${w.exe?`<div class="e">${esc(w.exe)}</div>`:''}</div>`:''}
   <div class="tools"><button class="btn" data-act="trace" data-h="${esc(w.h)}">Tập viết</button></div>${known?SEAL:''}`;
 }
-function radChars(r){return(r.ex||'').split(/,\s*/).filter(Boolean).map(x=>{const[c,...m]=x.trim().split(' ');return{c,m:m.join(' ')}})}
+function radChars(r){if(Array.isArray(r.exs))return r.exs.map(([c,p,m])=>({c,p,m}));return(r.ex||'').split(/,\s*/).filter(Boolean).map(x=>{const[c,...m]=x.trim().split(' ');return{c,p:'',m:m.join(' ')}})}
 function radBack(r,known){
   return `<div class="hrow"><div class="zh">${esc(r.h)}</div>${r.v?`<div class="zh var">${esc(r.v)}</div>`:''}${spk(r.h)}</div>
   <div class="py">${esc(r.p)}</div>
@@ -291,7 +292,7 @@ function radBack(r,known){
   <span class="chip">Số nét: ${esc(r.n)}</span>
   <div class="mean"><span>VI</span><div class="vi">${esc(r.vi)}</div><span>EN</span><div>${esc(r.en)}</div></div>
   <div class="exhead">Chữ có bộ này</div>
-  <div class="chars">${radChars(r).map(x=>`<button data-act="say" data-t="${esc(x.c)}"><span class="zh">${esc(x.c)}</span><small>${esc(x.m)}</small></button>`).join('')}</div>
+  <div class="chars">${radChars(r).map(x=>`<button data-act="say" data-t="${esc(x.c)}"><span class="zh">${esc(x.c)}</span>${x.p?`<span class="cp">${esc(x.p)}</span>`:''}<small>${esc(x.m)}</small></button>`).join('')}</div>
   <div class="tools"><button class="btn" data-act="trace" data-h="${esc(r.h)}">Tập viết</button></div>${known?SEAL:''}`;
 }
 function gramBack(g,known){
